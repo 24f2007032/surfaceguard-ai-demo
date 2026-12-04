@@ -168,6 +168,7 @@ def _postprocess(probabilities: np.ndarray, class_params: dict) -> np.ndarray:
 
 
 
+
 def _run_one_model(
     image_tensor: torch.Tensor,
     encoder_name: str,
@@ -204,10 +205,6 @@ def _run_one_model(
 
 
 def run_ensemble_inference(image_rgb: np.ndarray) -> dict:
-    """
-    Run Base, release it, then run Small.
-    Preserve probability maps for dashboard statistics.
-    """
 
     if image_rgb.shape != (INPUT_HEIGHT, INPUT_WIDTH, 3):
         raise ValueError(
@@ -222,24 +219,30 @@ def run_ensemble_inference(image_rgb: np.ndarray) -> dict:
 
     image_tensor = _prepare_image(image_rgb)
 
-    # Model 1: ConvNeXtV2-Base
-    base_mask, base_probabilities, base_epoch, base_score = (
-        _run_one_model(
-            image_tensor,
-            BASE_ENCODER,
-            BASE_ARTIFACT,
-            BASE_PARAMS,
-        )
+    # ConvNeXtV2-Base
+    (
+        base_mask,
+        base_probabilities,
+        base_epoch,
+        base_score,
+    ) = _run_one_model(
+        image_tensor,
+        BASE_ENCODER,
+        BASE_ARTIFACT,
+        BASE_PARAMS,
     )
 
-    # Model 2: ConvNeXt-Small
-    small_mask, small_probabilities, small_epoch, small_score = (
-        _run_one_model(
-            image_tensor,
-            SMALL_ENCODER,
-            SMALL_ARTIFACT,
-            SMALL_PARAMS,
-        )
+    # ConvNeXt-Small
+    (
+        small_mask,
+        small_probabilities,
+        small_epoch,
+        small_score,
+    ) = _run_one_model(
+        image_tensor,
+        SMALL_ENCODER,
+        SMALL_ARTIFACT,
+        SMALL_PARAMS,
     )
 
     # Logical OR ensemble
@@ -253,6 +256,7 @@ def run_ensemble_inference(image_rgb: np.ndarray) -> dict:
         "small_mask": small_mask,
         "ensemble_mask": ensemble_mask,
 
+        # Newly added probability maps
         "base_probabilities": base_probabilities,
         "small_probabilities": small_probabilities,
 
@@ -263,6 +267,7 @@ def run_ensemble_inference(image_rgb: np.ndarray) -> dict:
             "small_validation_score": small_score,
         },
     }
+
 
 
 
