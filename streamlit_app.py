@@ -96,10 +96,18 @@ if uploaded_file is not None:
 
             with tabs[3]:
                 for class_idx, class_name in enumerate(CLASS_NAMES):
+                    # st.image(
+                    #     ensemble_mask[class_idx].astype(np.uint8) * 255,
+                    #     caption=f"{class_name} — final ensemble",
+                    #     use_container_width=True,
+                    # )
+                    # Combine all class masks into one binary mask
+                    ensemble_union = np.any(ensemble_mask, axis=0).astype(np.uint8) * 255
+                    
                     st.image(
-                        ensemble_mask[class_idx].astype(np.uint8) * 255,
-                        caption=f"{class_name} — final ensemble",
-                        use_container_width=True,
+                        ensemble_union,
+                        caption="Final binary mask (all classes)",
+                        use_container_width=True
                     )
 
             st.caption(
