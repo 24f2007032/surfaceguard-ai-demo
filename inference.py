@@ -167,6 +167,7 @@ def _postprocess(probabilities: np.ndarray, class_params: dict) -> np.ndarray:
     return masks
 
 
+
 def _run_one_model(
     image_tensor: torch.Tensor,
     encoder_name: str,
@@ -174,54 +175,87 @@ def _run_one_model(
     class_params: dict,
 ):
     model = None
+
     try:
-        model, epoch, score = _load_model(encoder_name, artifact_name)
-        probabilities = _predict_probabilities_tta(model, image_tensor)
-        masks = _postprocess(probabilities, class_params)
-        return masks, epoch, score
+        model, epoch, score = _load_model(
+            encoder_name,
+            artifact_name,
+        )
+
+        probabilities = _predict_probabilities_tta(
+            model,
+            image_tensor,
+        )
+
+        masks = _postprocess(
+            probabilities,
+            class_params,
+        )
+
+        return masks, probabilities, epoch, score
+
     finally:
         if model is not None:
             del model
+
         gc.collect()
+
+
 
 
 def run_ensemble_inference(image_rgb: np.ndarray) -> dict:
     """
     Run Base, release it, then run Small.
-    This avoids keeping both large models in RAM simultaneously.
+    Preserve probability maps for dashboard statistics.
     """
+
     if image_rgb.shape != (INPUT_HEIGHT, INPUT_WIDTH, 3):
         raise ValueError(
-            f"Expected RGB image shape {(INPUT_HEIGHT, INPUT_WIDTH, 3)}, "
+            f"Expected RGB image shape "
+            f"{(INPUT_HEIGHT, INPUT_WIDTH, 3)}, "
             f"received {image_rgb.shape}."
         )
 
-    # The Kaggle notebook uses CPU/GPU selected by torch availability.
-    # Streamlit Community Cloud deployment is intended to run on CPU.
-    torch.set_num_threads(max(1, min(4, os.cpu_count() or 1)))
+    torch.set_num_threads(
+        max(1, min(4, os.cpu_count() or 1))
+    )
 
     image_tensor = _prepare_image(image_rgb)
 
-    base_mask, base_epoch, base_score = _run_one_model(
-        image_tensor,
-        BASE_ENCODER,
-        BASE_ARTIFACT,
-        BASE_PARAMS,
+    # Model 1: ConvNeXtV2-Base
+    base_mask, base_probabilities, base_epoch, base_score = (
+        _run_one_model(
+            image_tensor,
+            BASE_ENCODER,
+            BASE_ARTIFACT,
+            BASE_PARAMS,
+        )
     )
 
-    small_mask, small_epoch, small_score = _run_one_model(
-        image_tensor,
-        SMALL_ENCODER,
-        SMALL_ARTIFACT,
-        SMALL_PARAMS,
+    # Model 2: ConvNeXt-Small
+    small_mask, small_probabilities, small_epoch, small_score = (
+        _run_one_model(
+            image_tensor,
+            SMALL_ENCODER,
+            SMALL_ARTIFACT,
+            SMALL_PARAMS,
+        )
     )
 
-    ensemble_mask = np.logical_or(base_mask, small_mask)
+    # Logical OR ensemble
+    ensemble_mask = np.logical_or(
+        base_mask,
+        small_mask,
+    )
 
     return {
         "base_mask": base_mask,
         "small_mask": small_mask,
         "ensemble_mask": ensemble_mask,
+
+        "base_probabilities": base_probabilities,
+        "small_probabilities": small_probabilities,
+
         "metadata": {
             "base_epoch": base_epoch,
             "base_validation_score": base_score,
@@ -229,6 +263,7 @@ def run_ensemble_inference(image_rgb: np.ndarray) -> dict:
             "small_validation_score": small_score,
         },
     }
+
 
 
 def make_overlay(image_rgb: np.ndarray, masks: np.ndarray) -> np.ndarray:
