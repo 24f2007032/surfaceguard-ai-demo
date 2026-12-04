@@ -1,0 +1,10 @@
+image_id,filename,mask_filename,category,defect_types,num_defect_types,height,width
+DZ899111OE,sample_01.jpg,sample_01.npy,Clean,[],0,128,800
+4S22I7SA34,sample_02.jpg,sample_02.npy,defect_a only,"[""defect_a""]",1,128,800
+6BCXERQ1M0,sample_03.jpg,sample_03.npy,defect_b only,"[""defect_b""]",1,128,800
+30WEUKWBQT,sample_04.jpg,sample_04.npy,defect_c only,"[""defect_c""]",1,128,800
+6MBBS0WBUK,sample_05.jpg,sample_05.npy,defect_d only,"[""defect_d""]",1,128,800
+JBAI4VEGD5,sample_06.jpg,sample_06.npy,defect_a + defect_b,"[""defect_a"", ""defect_b""]",2,128,800
+UO0DAXS6QS,sample_07.jpg,sample_07.npy,defect_c + defect_d,"[""defect_c"", ""defect_d""]",2,128,800
+N5DUPA6J58,sample_08.jpg,sample_08.npy,defect_a + defect_b + defect_c,"[""defect_a"", ""defect_b"", ""defect_c""]",3,128,800
+3BOK9GOIY8,sample_09.jpg,sample_09.npy,defect_a + defect_b + defect_d,"[""defect_a"", ""defect_b"", ""defect_d""]",3,128,800
