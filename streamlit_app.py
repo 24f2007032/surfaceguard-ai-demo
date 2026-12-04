@@ -2,6 +2,8 @@
 import csv
 import io
 import time
+import pandas as pd
+from pathlib import Path
 
 import numpy as np
 import streamlit as st
@@ -464,6 +466,260 @@ if uploaded_file is not None:
             )
 
             st.exception(exc)
+
+
+# ============================================================
+# SAMPLE GALLERY
+# ============================================================
+
+st.divider()
+st.header("🖼️ Explore Sample Gallery")
+
+st.caption(
+    "Explore representative dataset images and compare "
+    "ground-truth annotations with SurfaceGuard AI predictions."
+)
+
+# ------------------------------------------------------------
+# Gallery paths and manifest
+# ------------------------------------------------------------
+
+GALLERY_DIR = Path("gallery_samples")
+GALLERY_IMAGE_DIR = GALLERY_DIR / "images"
+GALLERY_MASK_DIR = GALLERY_DIR / "masks"
+MANIFEST_PATH = GALLERY_DIR / "manifest.csv"
+
+
+@st.cache_data
+def load_gallery_manifest():
+    return pd.read_csv(MANIFEST_PATH)
+
+
+if not MANIFEST_PATH.exists():
+    st.error("Gallery manifest not found.")
+else:
+    gallery_df = load_gallery_manifest()
+
+    # --------------------------------------------------------
+    # Category filter
+    # --------------------------------------------------------
+
+    categories = ["All"] + sorted(
+        gallery_df["category"].dropna().unique().tolist()
+    )
+
+    selected_category = st.selectbox(
+        "Filter samples by category",
+        categories,
+        key="gallery_category"
+    )
+
+    filtered_df = gallery_df.copy()
+
+    if selected_category != "All":
+        filtered_df = filtered_df[
+            filtered_df["category"] == selected_category
+        ]
+
+    if filtered_df.empty:
+        st.warning("No samples available in this category.")
+
+    else:
+        # ----------------------------------------------------
+        # Sample selection
+        # ----------------------------------------------------
+
+        sample_options = filtered_df["filename"].tolist()
+
+        selected_filename = st.selectbox(
+            "Choose a sample image",
+            sample_options,
+            format_func=lambda filename: (
+                filtered_df.loc[
+                    filtered_df["filename"] == filename,
+                    "category"
+                ].iloc[0]
+                + f" ({filename})"
+            ),
+            key="gallery_sample"
+        )
+
+        sample = filtered_df[
+            filtered_df["filename"] == selected_filename
+        ].iloc[0]
+
+        image_path = GALLERY_IMAGE_DIR / sample["filename"]
+        mask_path = GALLERY_MASK_DIR / sample["mask_filename"]
+
+        # ----------------------------------------------------
+        # Load image and ground-truth mask
+        # ----------------------------------------------------
+
+        if not image_path.exists() or not mask_path.exists():
+            st.error("Sample image or ground-truth mask is missing.")
+
+        else:
+            sample_image = np.asarray(
+                Image.open(image_path).convert("RGB")
+            )
+
+            ground_truth = np.load(mask_path).astype(bool)
+
+            if ground_truth.shape != (
+                len(CLASS_NAMES),
+                INPUT_HEIGHT,
+                INPUT_WIDTH
+            ):
+                st.error(
+                    f"Unexpected ground-truth mask shape: "
+                    f"{ground_truth.shape}"
+                )
+                st.stop()
+
+            if sample_image.shape[:2] != (
+                INPUT_HEIGHT,
+                INPUT_WIDTH
+            ):
+                st.error("Sample image has an unexpected size.")
+                st.stop()
+
+            st.markdown(f"**Selected sample:** {sample['category']}")
+
+            st.image(
+                sample_image,
+                caption="Original Sample Image",
+                use_container_width=True
+            )
+
+            # ------------------------------------------------
+            # Run ensemble inference
+            # ------------------------------------------------
+
+            if st.button(
+                "Run SurfaceGuard AI",
+                type="primary",
+                use_container_width=True,
+                key="run_gallery_inference"
+            ):
+
+                with st.spinner(
+                    "Running ConvNeXtV2-Base and ConvNeXt-Small..."
+                ):
+                    gallery_results = run_ensemble_inference(
+                        sample_image
+                    )
+
+                predicted_mask = gallery_results["ensemble_mask"].astype(bool)
+
+                # ------------------------------------------------
+                # Ground truth and prediction overlays
+                # ------------------------------------------------
+
+                ground_truth_overlay = make_overlay(
+                    sample_image,
+                    ground_truth
+                )
+
+                prediction_overlay = make_overlay(
+                    sample_image,
+                    predicted_mask
+                )
+
+                # ------------------------------------------------
+                # Comparison metrics
+                # ------------------------------------------------
+
+                comparison = []
+
+                for idx, class_name in enumerate(CLASS_NAMES):
+
+                    gt = ground_truth[idx]
+                    pred = predicted_mask[idx]
+
+                    intersection = np.logical_and(gt, pred).sum()
+                    union = np.logical_or(gt, pred).sum()
+
+                    dice = (
+                        (2 * intersection) /
+                        (gt.sum() + pred.sum())
+                        if (gt.sum() + pred.sum()) > 0
+                        else 1.0
+                    )
+
+                    iou = (
+                        intersection / union
+                        if union > 0
+                        else 1.0
+                    )
+
+                    comparison.append({
+                        "Defect Type": class_name,
+                        "GT Pixels": int(gt.sum()),
+                        "Predicted Pixels": int(pred.sum()),
+                        "IoU": round(float(iou), 4),
+                        "Dice": round(float(dice), 4)
+                    })
+
+                # ------------------------------------------------
+                # Results
+                # ------------------------------------------------
+
+                st.success("Sample inference completed!")
+
+                st.divider()
+                st.subheader("Ground Truth vs Prediction")
+
+                tab1, tab2, tab3 = st.tabs([
+                    "Ground Truth",
+                    "AI Prediction",
+                    "Comparison"
+                ])
+
+                with tab1:
+                    st.image(
+                        ground_truth_overlay,
+                        caption="Dataset Ground-Truth Overlay",
+                        use_container_width=True
+                    )
+
+                with tab2:
+                    st.image(
+                        prediction_overlay,
+                        caption="SurfaceGuard AI Ensemble Prediction",
+                        use_container_width=True
+                    )
+
+                with tab3:
+                    col1, col2 = st.columns(2)
+
+                    with col1:
+                        st.image(
+                            ground_truth_overlay,
+                            caption="Ground Truth",
+                            use_container_width=True
+                        )
+
+                    with col2:
+                        st.image(
+                            prediction_overlay,
+                            caption="Prediction",
+                            use_container_width=True
+                        )
+
+                st.subheader("Per-Class Comparison")
+
+                st.dataframe(
+                    pd.DataFrame(comparison),
+                    use_container_width=True,
+                    hide_index=True
+                )
+
+                st.caption(
+                    "IoU and Dice are calculated against dataset "
+                    "annotations for demonstration samples. "
+                    "They are not validation-set performance metrics."
+                )
+
 
 
 # ============================================================
