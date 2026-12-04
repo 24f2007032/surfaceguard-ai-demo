@@ -30,6 +30,14 @@ st.set_page_config(
     layout="wide",
 )
 
+st.write("DEBUG: Streamlit application started")
+st.write("PyTorch:", __import__("torch").__version__)
+st.write("Gallery exists:", Path("gallery_samples").exists())
+st.write(
+    "Manifest exists:",
+    Path("gallery_samples/manifest.csv").exists()
+)
+
 st.title("🔎 SurfaceGuard AI")
 
 st.caption(
